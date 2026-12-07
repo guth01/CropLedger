@@ -1,0 +1,16 @@
+# secrets
+.env
+
+# local run artefacts (results in output/ ARE committed as deliverables)
+output/.llm_cache.json
+output/**/run.log
+output/run.log
+submission/
+
+# python
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Excel lock files
+~$*
