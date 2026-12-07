@@ -1,4 +1,4 @@
-# Catalogue Sync: updating the product catalogue from a farmer extract
+# CropLedger: updating the product catalogue from a farmer extract
 
 This tool updates `Product Details XL` (the store catalogue) from `Farmer Extract XL` (a supplier delivery):
 
