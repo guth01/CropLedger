@@ -1,0 +1,158 @@
+# ---------------------------------------------------------------------------
+# Catalogue Sync configuration
+# Everything that may change between suppliers / catalogue exports lives here,
+# so the code itself never needs editing for a new file.
+# ---------------------------------------------------------------------------
+
+paths:
+  products: "Product Details XL.xls"      # existing catalogue (never modified in place)
+  farmer: "Farmer Extract XL.xls"         # supplier / farmer delivery extract
+  output_dir: "output"
+  overrides: "overrides.csv"              # manual decisions that win over matching
+  llm_cache: "output/.llm_cache.json"
+
+# Sheet names (null = first sheet in the workbook)
+products_sheet: null
+farmer_sheet: null
+
+# Header aliases: the first header that matches (case/spacing-insensitive) is used,
+# so re-ordered or slightly renamed columns keep working.
+product_columns:
+  parent_name: ["parent_product_name", "product name", "product"]
+  child_name:  ["child_product_name", "variant", "variant name"]
+  item_code:   ["item_code", "sku", "item code"]
+  product_id:  ["product_id", "id"]
+  price:       ["price", "sale price", "selling price"]
+  mrp:         ["mrp_price", "mrp"]
+  stock:       ["stock", "stock quantity", "stock qty"]
+  quantity:    ["quantity", "pack quantity", "size"]
+  unit:        ["unit", "uom"]
+  category:    ["category"]
+required_product_columns: [parent_name, price, mrp, stock, quantity, unit]
+
+farmer_columns:
+  name:        ["product name", "product", "item", "item name"]
+  category:    ["product category", "category"]
+  ordered:     ["ordered quantity", "ordered qty", "order qty"]
+  delivered:   ["delivered qnty", "delivered quantity", "delivered qty"]
+  unit:        ["unit", "uom"]
+  cost:        ["cost price", "cost"]
+  pack_size:   ["pack size", "pack"]
+  pack_count:  ["count of pack", "pack count", "no of packs", "number of packs"]
+  sale_price:  ["sale price", "selling price", "price"]
+  mrp:         ["mrp", "mrp price"]
+required_farmer_columns: [name, delivered, unit, pack_size, sale_price, mrp]
+
+# ---------------------------------------------------------------------------
+# Business rules
+# ---------------------------------------------------------------------------
+# packs        -> stock += Delivered Qty / Pack Size  (catalogue stock is counted in sellable
+#                 packs of the matched variant, e.g. 2 kg delivered in 250 g packs = +8)
+# delivered_qty-> stock += Delivered Qty as-is (literal reading of the brief)
+stock_mode: packs
+
+# A sale price above MRP is not allowed (Legal Metrology rules) -> send row to review.
+block_sale_price_above_mrp: true
+
+# Allow a weight-based delivery (e.g. 1 kg packs) to match a per-piece variant whose
+# name states the approximate weight (e.g. "Papaya - 950-1050 gm"), within this tolerance.
+allow_approx_weight_variants: true
+approx_weight_tolerance: 0.10
+
+# ---------------------------------------------------------------------------
+# Matching thresholds (scores are 0..1)
+# ---------------------------------------------------------------------------
+matching:
+  auto_match_score: 0.85      # rule-based match accepted without review at/above this
+  min_margin: 0.10            # ...and only if the runner-up product is this far behind
+  review_score: 0.50          # rules-only mode: below auto but above this -> review
+  llm_candidate_floor: 0.20   # best candidate must reach this for the LLM to be consulted
+  llm_accept_confidence: 0.80 # LLM pick applied automatically at/above this confidence
+  top_k_candidates: 6         # candidates shown in reports and to the LLM
+  token_similarity: 0.80      # per-word fuzzy threshold (handles typos / plurals)
+  precision_weight_beta: 0.5  # F-beta < 1 weights "catalogue words explained" over farmer extras
+  category_bonus: 0.05
+  category_penalty: 0.10
+
+# Words that carry no product identity
+stopwords: [natural, naturally, organic, fresh, traditional, homemade, premium, grown, ripen,
+            pure, desi, the, and, of, for, with, from, approx, pc, pcs, piece, pieces, nos,
+            kg, kgs, g, gm, gms, gram, grams, ml, l, ltr, litre, liter, bundle, bunch]
+
+# Generic words that describe a form rather than identify a product: they count at
+# reduced weight, so "Mint Leaves" is not pulled towards "Mango Leaves".
+weak_words: {leaves: 0.3, leaf: 0.3, green: 0.4, seeds: 0.4, seed: 0.4, powder: 0.4,
+             whole: 0.3, small: 0.3, big: 0.3, large: 0.3, medium: 0.3, mix: 0.4, combo: 0.4}
+
+# Static synonyms (used with or without the LLM). Each group = interchangeable names.
+synonyms:
+  - [palak, spinach]
+  - [cauliflower, gobi, gobhi, phool gobi, phoolgobi]
+  - [cabbage, patta gobi, band gobi]
+  - [mint, pudina, mint leaves]
+  - [coriander, dhaniya, dhania, cilantro]
+  - [fenugreek, methi]
+  - [lady finger, ladyfinger, okra, bhindi]
+  - [brinjal, eggplant, baingan]
+  - [bottle gourd, lauki, dudhi]
+  - [bitter gourd, karela]
+  - [beetroot, beet, chukandar]
+  - [capsicum, shimla mirch, bell pepper]
+  - [rose apple, panneer, jamrul]
+  - [raw banana, kacha kela, plantain]
+  - [lettuce, salad leaves]
+
+# Farmer category -> catalogue categories that are compatible / neutral.
+# Anything else gets a small penalty (e.g. "Beetroot" vs a "Ready to Eat" drink).
+category_map:
+  vegetables:        ["Veggies & Fruits", "Fresh Baskets"]
+  leafy vegetables:  ["Veggies & Fruits", "Fresh Baskets"]
+  salads:            ["Veggies & Fruits", "Fresh Baskets"]
+  fruits:            ["Veggies & Fruits", "Fresh Baskets", "Mangoes"]
+neutral_categories: ["Not Used", "Tvarit (त्वरित)-Express 44 Mins Delivery", "Festival Special", "Chhath Puja"]
+
+# Unit vocabulary: unit -> [dimension, factor to base unit]
+units:
+  kg: [mass, 1000]
+  kgs: [mass, 1000]
+  kilogram: [mass, 1000]
+  g: [mass, 1]
+  gm: [mass, 1]
+  gms: [mass, 1]
+  gram: [mass, 1]
+  grams: [mass, 1]
+  l: [volume, 1000]
+  lt: [volume, 1000]
+  ltr: [volume, 1000]
+  litre: [volume, 1000]
+  liter: [volume, 1000]
+  ml: [volume, 1]
+  piece: [count, 1]
+  pieces: [count, 1]
+  pc: [count, 1]
+  pcs: [count, 1]
+  nos: [count, 1]
+  no: [count, 1]
+  unit: [count, 1]
+  each: [count, 1]
+  bundle: [bundle, 1]
+  bundles: [bundle, 1]
+  bunch: [bundle, 1]
+  punnet: [punnet, 1]
+
+# ---------------------------------------------------------------------------
+# Gemini (optional). Put GEMINI_API_KEY in a .env file next to this config.
+# Without a key the tool runs rules-only and sends uncertain rows to review.
+# ---------------------------------------------------------------------------
+llm:
+  enabled: true
+  model: "gemini-2.5-flash"     # override with GEMINI_MODEL in .env
+  temperature: 0
+  timeout_seconds: 60
+  max_retries: 3
+
+output:
+  updated_products_name: "{stem} - Updated.xlsx"
+  report_name: "Update Report.xlsx"
+  highlight_updates: true      # light fill on changed cells only
+  add_cell_comments: true      # old value stored as a cell comment
