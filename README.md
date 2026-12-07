@@ -22,21 +22,106 @@ Each run writes two files to `output/`:
 
 ---
 
-## Quick start
+## Just want to see the result?
 
+You don't need to run anything. The results are already in the repo:
+
+- [`output/Product Details XL - Updated.xlsx`](output/) is the updated catalogue. Changed cells are **highlighted yellow**, and hovering over one shows its old value. The changes are in rows **89, 517, 522 and 527**.
+- [`output/Update Report.xlsx`](output/) explains every decision. Start with the **Summary** and **Match Details** tabs.
+
+---
+
+## How to run it (step by step)
+
+### Step 1: Requirements
+- **Python 3.10 or newer.** Check with `python --version`. If it isn't installed, get it from [python.org](https://www.python.org/downloads/) and tick **"Add Python to PATH"** during installation.
+- No API key is needed. Without one, the tool runs rules-only (see Step 6).
+
+### Step 2: Get the code and open a terminal in it
+```bash
+git clone https://github.com/guth01/CropLedger.git
+cd CropLedger
+```
+Or download the ZIP from GitHub (**Code → Download ZIP**), unzip it, and open a terminal in that folder.
+
+> On Windows: open the folder in File Explorer, click the address bar, type `cmd`, and press Enter.
+
+### Step 3: Install the libraries (one time)
 ```bash
 pip install -r requirements.txt
-cp .env.example .env            # optional: add GEMINI_API_KEY for AI-assisted matching
-python update_catalogue.py      # input paths come from config.yaml
 ```
 
-| Command | Purpose |
+### Step 4: Run the update
+```bash
+python update_catalogue.py
+```
+It reads both Excel files (paths are set in `config.yaml`) and prints one line per farmer product:
+```
+UPDATED   Yellow Capsicum   -> Yellow Capsicum - Natural [250 gm, row 517]  (rule)
+REVIEW    Rose Apple        -> Rose Apple/Panneer - Natural  (rule)
+UNMATCHED Beetroot Ooty
+Updated 4 | Review 1 | Unmatched 4 | Skipped 0
+```
+
+### Step 5: Look at the output
+Open the `output/` folder:
+
+| File / tab | What it shows |
 |---|---|
-| `python update_catalogue.py --farmer "next week.xlsx"` | process a new extract |
-| `python update_catalogue.py --dry-run` | report only; the catalogue is not written |
-| `python update_catalogue.py --no-llm` | rules only (deterministic, works offline) |
-| `python update_catalogue.py --force` | allow re-applying an extract (see the double-counting guard below) |
-| `python -m pytest -q` | run the test suite |
+| `Product Details XL - Updated.xlsx` | The updated catalogue. Yellow cells changed; hover over one for its old value |
+| `Update Report.xlsx` → **Summary** | Totals: updated, review, unmatched, data issues |
+| → **Match Details** | Every farmer row: what it matched, how (rule or Gemini), confidence, reason |
+| → **Update Log** | Every cell written, old → new |
+| → **Review Required** | Uncertain matches that were **not** applied, with suggestions |
+| → **Unmatched Products** | Farmer products that are not in the catalogue |
+| → **Data Issues** | Missing or invalid values and inconsistencies |
+
+### Step 6 (optional): Turn on Gemini
+1. Get a free key at [Google AI Studio](https://aistudio.google.com/apikey).
+2. Copy `.env.example` to a new file named `.env`, and replace `your-key-here` with your key.
+3. Run `python update_catalogue.py` again. The summary line will say `LLM: enabled`.
+
+Gemini is only consulted for rows the rules can't settle. On the supplied file the updates are the same either way, and Gemini adds a reason for each rejected match (see the demo in Step 8 for where it changes the outcome).
+
+### Step 7: Run the tests
+```bash
+python -m pytest -q
+```
+Expected result: **`13 passed`** (about 15 seconds). The tests check:
+- the known traps: capsicum size, Beetroot vs Kanji drink, Palak vs Baby Spinach
+- that every cell other than price, MRP and stock is unchanged
+- messy input: typos, reordered or renamed columns, text in number columns, missing prices
+- the double-counting guard, and that a file locked by Excel is left intact
+- the Gemini safeguards, using a fake Gemini so no key is needed
+
+### Step 8 (optional): Try the harder demo file
+```bash
+python update_catalogue.py --farmer samples/demo_farmer_extract.xlsx --out-dir output/demo
+```
+The demo has Hindi names, typos and tricky cases; results go to `output/demo/`. Add `--no-llm` to see which rows Gemini resolves.
+
+### All options
+
+| Command | What it does |
+|---|---|
+| `python update_catalogue.py` | Normal run, using the paths in `config.yaml` |
+| `... --farmer "file.xlsx"` | Use a different farmer extract |
+| `... --products "file.xlsx"` | Use a different catalogue |
+| `... --out-dir folder` | Write results somewhere else |
+| `... --dry-run` | Preview: writes the report only, not the catalogue |
+| `... --no-llm` | Rules only, even if a Gemini key is set |
+| `... --force` | Allow re-applying an extract (see below) |
+| `... -v` | Detailed log (also saved to `output/run.log`) |
+
+### Troubleshooting
+
+| Message | Cause and fix |
+|---|---|
+| `Cannot write '...': it is open in another program` | Close the output file in Excel and run again (Windows locks open files). The previous output is left intact |
+| `already contains the stock from ...` | You passed an *already updated* catalogue with the same farmer file. That would add the stock twice, so it's blocked. Use the original catalogue, or `--force` if it's really intended |
+| `required column(s) [...] not found` | A header in your file has a name the tool doesn't know. Add it to the alias list in `config.yaml` |
+| `'python' is not recognized` | Python isn't on PATH. Reinstall with "Add Python to PATH" ticked, or try `py` instead of `python` |
+| `LLM: disabled (no GEMINI_API_KEY ...)` | Not an error: the tool runs rules-only. See Step 6 to enable Gemini |
 
 ---
 
