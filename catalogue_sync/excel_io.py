@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -49,6 +50,18 @@ def load_workbook(path: Path, data_only: bool) -> Workbook:
         for row in df.itertuples(index=False):
             ws.append([None if (isinstance(v, float) and v != v) else v for v in row])
     return wb
+
+
+def safe_save(wb: Workbook, path: Path) -> None:
+    """Save via a temporary file so a locked target (open in Excel) is never left half-written."""
+    tmp = path.with_name(f".{path.stem}.tmp{path.suffix}")
+    wb.save(tmp)
+    try:
+        os.replace(tmp, path)
+    except PermissionError:
+        tmp.unlink(missing_ok=True)
+        raise InputError(f"Cannot write '{path.name}': it is open in another program (probably Excel). "
+                         f"Close it and run again.") from None
 
 
 def pick_sheet(wb: Workbook, name: str | None) -> Worksheet:

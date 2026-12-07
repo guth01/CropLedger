@@ -130,6 +130,20 @@ def test_double_application_is_blocked(cfg, tmp_path):
     assert forced.updated_path is not None
 
 
+def test_locked_output_is_left_intact(cfg, tmp_path, monkeypatch):
+    first = run(cfg, tmp_path)
+    original = first.updated_path.read_bytes()
+
+    def locked(src, dst):
+        raise PermissionError(13, "Permission denied", str(dst))
+
+    monkeypatch.setattr("catalogue_sync.excel_io.os.replace", locked)
+    with pytest.raises(InputError, match="open in another program"):
+        run(cfg, tmp_path)
+    assert first.updated_path.read_bytes() == original
+    assert not list(first.updated_path.parent.glob(".*.tmp*"))
+
+
 def test_dry_run_writes_no_catalogue(cfg, tmp_path):
     res = run(cfg, tmp_path, dry_run=True)
     assert res.updated_path is None and res.report_path.exists()

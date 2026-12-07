@@ -136,4 +136,6 @@ def write_report(res: "RunResult", cfg: dict) -> None:
     _sheet(wb, "Data Issues", ["Severity", "Source", "Row", "Product", "Issue"],
            [[i.severity, i.source, i.row or "", i.product, i.message] for i in issues], {4: 40, 5: 80})
 
-    wb.save(res.report_path)
+    from .excel_io import safe_save
+
+    safe_save(wb, res.report_path)

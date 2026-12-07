@@ -13,7 +13,7 @@ from openpyxl.comments import Comment
 from openpyxl.styles import PatternFill
 
 from . import report
-from .excel_io import InputError, load_workbook, locate_columns, pick_sheet, read_catalogue, read_farmer
+from .excel_io import InputError, load_workbook, safe_save, locate_columns, pick_sheet, read_catalogue, read_farmer
 from .llm import GeminiAssistant
 from .matcher import Matcher, SynonymIndex
 from .models import Candidate, CatalogueProduct, Decision, FarmerItem, Issue, Variant
@@ -324,7 +324,7 @@ def run(cfg: dict, products_path: Path, farmer_path: Path, out_dir: Path, *, use
     if not dry_run:
         updated_path = out_dir / cfg["output"]["updated_products_name"].format(stem=products_path.stem)
         out_wb.properties.keywords = " ".join(applied + [farmer_tag])  # fingerprint of applied extracts
-        out_wb.save(updated_path)
+        safe_save(out_wb, updated_path)
 
     result = RunResult(
         decisions=decisions, changes=changes, issues=issues, llm_status=llm.status,
